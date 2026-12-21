@@ -54,7 +54,7 @@ without failing.
   exponential backoff *plus* SCM-native failure actions.
 - **Graceful stop ladder** — stop helper command → console Ctrl event
   (reaching even separate/hidden consoles) → close-window → timeout →
-  TerminateProcess → job-object tree kill. Grandchildren never survive.
+  TerminateProcess → job-object tree kill.
 - **WinSW feature parity** — start types incl. delayed, dependencies, service
   accounts with automatic *SeServiceLogonRight* grant, `on_failure` recovery
   actions, pre/post hooks, startup downloads (with custom CA / mTLS PEM
@@ -194,6 +194,12 @@ the service exits with the child's code and hands over to `[[on_failure]]`.
 The two layers combine exactly as configured: retries happen when you ask
 for them, failures are reported when you don't. Even if the rsw process
 itself dies, the job object terminates the whole child tree.
+
+After the main process exits, rsw checks the shared service job. If processes
+remain active, rsw logs a `possible process leak` warning in `*.wrapper.log`
+with their PIDs (up to 32, otherwise a limit notice). The snapshot may include
+workers from earlier restarts. This check never kills processes or changes
+the restart policy.
 
 ## Migrating from WinSW
 

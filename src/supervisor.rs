@@ -236,6 +236,7 @@ pub fn supervise(
             let code = exit as u32;
             let uptime = started.elapsed().as_secs();
             sink.info(&format!("child {pid} exited with {code} after {uptime}s"));
+            job.warn_if_survivors(pid, sink);
 
             if uptime >= STABLE_AFTER_SECS {
                 consecutive_restarts = 0;
@@ -340,6 +341,7 @@ pub fn supervise(
         };
         sink.info(&format!("{note} (code {:?})", result.code));
         drain_pumps(pumps, sink);
+        job.warn_if_survivors(pid, sink);
         run_hook(
             r.cfg.hooks.post_stop.as_ref(),
             "post-stop",

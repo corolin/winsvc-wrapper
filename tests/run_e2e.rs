@@ -142,6 +142,40 @@ fn stderr_goes_to_its_own_log() {
 }
 
 #[test]
+fn warns_about_survivors_without_sweeping_on_restart() {
+    let setup = setup(
+        r#"arguments = ["leave-grandchild"]
+[process.restart]
+policy = "on-failure"
+delay_secs = 0
+max_retries = 1
+"#,
+    );
+    let mut rsw = spawn_rsw(&setup, CREATE_NEW_CONSOLE);
+    assert_eq!(wait_exit(&mut rsw, Duration::from_secs(30)), Some(7));
+    let wrapper = read_log(&setup, "app.wrapper.log");
+    let out = read_log(&setup, "app.out.log");
+    let ids: Vec<_> = out
+        .lines()
+        .filter_map(|line| line.split_once("GRANDCHILD ").map(|(_, id)| id.trim()))
+        .collect();
+    assert_eq!(ids.len(), 2, "{out}");
+    let warnings: Vec<_> = wrapper
+        .lines()
+        .filter(|line| line.contains("possible process leak"))
+        .collect();
+    assert_eq!(warnings.len(), 2, "{wrapper}");
+    assert!(
+        warnings[0].contains(&format!("PIDs: [{}]", ids[0])),
+        "{wrapper}"
+    );
+    assert!(
+        warnings[1].contains("2 still active") && ids.iter().all(|id| warnings[1].contains(id)),
+        "{wrapper}"
+    );
+}
+
+#[test]
 fn restart_on_failure_with_max_retries_then_mapped_exit_code() {
     let setup = setup(concat!(
         "arguments = [\"crash\", \"7\"]\n",
@@ -157,6 +191,7 @@ fn restart_on_failure_with_max_retries_then_mapped_exit_code() {
         "child exit code should propagate when retries are exhausted"
     );
     let wrapper = read_log(&setup, "app.wrapper.log");
+    assert!(!wrapper.contains("possible process leak"), "{wrapper}");
     assert_eq!(
         wrapper.matches("started child").count(),
         3,
