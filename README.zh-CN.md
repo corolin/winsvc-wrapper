@@ -51,7 +51,7 @@ mode = "roll-by-size"   # 超过 10 MB 轮转，保留 8 份（均为默认值�
   文件锁死）、按大小/时间轮转并清理、包装器内毫秒级重启（指数退避），
   外加 SCM 原生失败恢复动作。
 - **优雅停止阶梯** — 停止辅助命令 → 控制台 Ctrl 事件（可达独立/隐藏控制台）
-  → 关闭窗口 → 超时 → TerminateProcess → Job Object 树杀。孙进程绝不残留。
+  → 关闭窗口 → 超时 → TerminateProcess → Job Object 树杀。
 - **对齐 WinSW 功能面** — 启动类型（含延迟启动）、依赖服务、服务账户
   （自动授予 *SeServiceLogonRight*）、`on_failure` 恢复动作、pre/post 钩子、
   启动前下载（支持自定义 CA 与 mTLS PEM——证书验证永不关闭）、网络盘映射、
@@ -98,6 +98,11 @@ mode = "roll-by-size"   # 超过 10 MB 轮转，保留 8 份（均为默认值�
 退出并把退出码上报 SCM，交给 `[[on_failure]]`。两层如何配合完全由配置决定：
 配置了重试就按配置重试，没配置就直接报错。即使 rsw 进程死亡，Job Object 也会
 终结整棵子进程树。
+
+主进程退出后，rsw 会检查服务共用的 Job Object。若仍有进程运行，
+会在 `*.wrapper.log` 中记录 `possible process leak` 警告，列出最多 32 个 PID，
+超过 32 个时仅提示超限。快照可能包含先前重启时保留的工作进程。
+这项检查只记录日志，不会终止进程或改变重启策略。
 
 ## 从 WinSW 迁移
 

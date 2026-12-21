@@ -1,6 +1,6 @@
 # rsw — Legacy build（Windows 7 / Server 2008 R2）
 
-> 本分支不承载新代码：源码与 [`v0.1.2`](https://github.com/corolin/winsvc-wrapper/releases/tag/v0.1.2) 完全一致，仅含构建配方（钉死工具链 + 发布 workflow）。legacy 发布永远为 pre-release。主线（stable，Win10 基线）见 [main README](https://github.com/corolin/winsvc-wrapper/tree/main)。
+> 本分支不承载新代码：源码与 [`v0.1.3.3`](https://github.com/corolin/winsvc-wrapper/releases/tag/v0.1.3.3) 完全一致，仅含构建配方（钉死工具链 + 发布 workflow）。legacy 发布永远为 pre-release。主线（stable，Win10 基线）见 [main README](https://github.com/corolin/winsvc-wrapper/tree/main)。
 
 ## 版本兼容性
 

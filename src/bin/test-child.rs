@@ -14,6 +14,7 @@
 //!   test-child sleep <ms>              sleep then exit 0
 //!   test-child hang                    print STARTED then sleep forever
 //!   test-child spawn-grandchild        spawn `test-child hang`, print its pid, then hang
+//!   test-child leave-grandchild        leave a sleeping worker behind and exit 7
 //!   test-child ctrl-c <pid>            attach to <pid>'s console and broadcast ctrl-c
 //!   test-child ctrl-break <pid>        attach to <pid>'s console and broadcast ctrl-break
 //!   test-child alive <pid>             exit 0 if <pid> is still running, 1 otherwise
@@ -158,14 +159,28 @@ fn main() {
                 std::thread::sleep(Duration::from_secs(3600));
             }
         }
-        "spawn-grandchild" => {
+        "spawn-grandchild" | "leave-grandchild" => {
+            let leave = args[0] == "leave-grandchild";
+            if leave {
+                std::thread::sleep(Duration::from_millis(100));
+            }
             let exe = std::env::current_exe().unwrap();
-            let grandchild = std::process::Command::new(exe)
-                .arg("hang")
+            let mut worker = std::process::Command::new(exe);
+            if leave {
+                worker
+                    .args(["sleep", "60000"])
+                    .stderr(std::process::Stdio::null());
+            } else {
+                worker.arg("hang");
+            }
+            let grandchild = worker
                 .stdout(std::process::Stdio::null())
                 .spawn()
                 .expect("spawn grandchild");
             println!("GRANDCHILD {}", grandchild.id());
+            if leave {
+                std::process::exit(7);
+            }
             // The grandchild deliberately outlives this process; leak the handle.
             std::mem::forget(grandchild);
             let _ = std::io::stdout().flush();

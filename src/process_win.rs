@@ -13,8 +13,8 @@ use windows::Win32::System::Console::{
 };
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, PostMessageW, SW_HIDE, ShowWindow, WM_CLOSE, WNDENUMPROC,
@@ -107,6 +107,49 @@ impl ProcessJob {
     pub fn assign(&self, child: &Child) -> windows::core::Result<()> {
         let handle = HANDLE(child.as_raw_handle());
         unsafe { AssignProcessToJobObject(self.0, handle) }
+    }
+
+    /// Snapshot the whole service job, including survivors from earlier restarts.
+    /// Bound the diagnostic even if a failing service spawns thousands of workers.
+    pub fn warn_if_survivors(&self, pid: u32, sink: &crate::logging::LogSink) {
+        // JOBOBJECT_BASIC_PROCESS_ID_LIST with space for 32 pointer-sized IDs.
+        #[repr(C)]
+        struct ProcessList {
+            assigned: u32,
+            returned: u32,
+            ids: [usize; 32],
+        }
+        let mut list = ProcessList {
+            assigned: 0,
+            returned: 0,
+            ids: [0; 32],
+        };
+        // SAFETY: the live job handle and aligned output buffer remain valid
+        // for the synchronous query, and the length covers exactly that buffer.
+        let result = unsafe {
+            QueryInformationJobObject(
+                Some(self.0),
+                JobObjectBasicProcessIdList,
+                (&raw mut list).cast(),
+                size_of::<ProcessList>() as u32,
+                None,
+            )
+        };
+        match result {
+            Ok(()) if list.assigned == 0 => {}
+            Ok(()) => sink.warn(&format!(
+                "possible process leak after child {pid} exited: {} still active in service job, PIDs: {:?}",
+                list.assigned,
+                &list.ids[..list.returned as usize]
+            )),
+            Err(e) if e.code() == windows::Win32::Foundation::ERROR_MORE_DATA.to_hresult() => {
+                sink.warn(&format!(
+                    "possible process leak after child {pid} exited: more than {} still active in service job",
+                    list.ids.len()
+                ));
+            }
+            Err(e) => sink.warn(&format!("could not check service job after child {pid} exited: {e}")),
+        }
     }
 
     /// Terminates the whole tree right now. Used in the force-kill path so
